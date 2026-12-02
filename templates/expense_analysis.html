@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Expense Analysis{% endblock %}
+
+{% block content %}
+{% set exp = analytics.expenses %}
+{% set k = analytics.kpis %}
+{% set cur = user.currency or '₹' %}
+
+<div class="mb-3">
+    <h4 class="fw-bold mb-0">Expense Analysis</h4>
+    <p class="text-muted small mb-0">Track total expenses, category distribution, unusual cost spikes, and expense contribution to losses</p>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="saas-card">
+            <div class="text-muted small">Total Expenses (COGS + OpEx)</div>
+            <div class="fs-4 fw-bold text-primary">{{ cur }}{{ "{:,.2f}".format(exp.get('total_expenses', 0)) }}</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="saas-card">
+            <div class="text-muted small">Cost of Goods Sold (COGS)</div>
+            <div class="fs-4 fw-bold">{{ cur }}{{ "{:,.2f}".format(exp.get('total_cogs', 0)) }}</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="saas-card">
+            <div class="text-muted small">Operating Expenses (OpEx)</div>
+            <div class="fs-4 fw-bold text-warning">{{ cur }}{{ "{:,.2f}".format(exp.get('total_operating_expenses', 0)) }}</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="saas-card">
+            <div class="text-muted small">OpEx on Loss-Making Records</div>
+            {% set lc = exp.get('loss_contribution', {}) %}
+            <div class="fs-4 fw-bold text-danger">{{ cur }}{{ "{:,.2f}".format(lc.get('loss_operating_expenses', 0)) }}</div>
+            <div class="small text-muted">{{ lc.get('share_of_total_opex_pct', 0) }}% of total OpEx</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-7">
+        <div class="saas-card">
+            <div class="saas-card-title">Monthly Expense Trend (COGS vs Operating Expenses)</div>
+            <div class="chart-container-md"><canvas id="expenseTrendChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="saas-card">
+            <div class="saas-card-title">Operating Expense Categories</div>
+            <div class="chart-container-md"><canvas id="expenseCatChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="saas-card">
+            <div class="saas-card-title"><i class="bi bi-graph-up-arrow text-danger me-2"></i>Unusual Expense Increases</div>
+            {% for u in exp.get('unusual_increases', []) %}
+            <div class="border-start border-4 border-danger ps-3 py-2 mb-2 bg-light rounded-end">
+                <div class="fw-bold small">{{ u.year_month }} vs {{ u.previous_month }} (+{{ u.increase_pct }}%)</div>
+                <div class="small text-muted">
+                    Operating expenses increased from {{ cur }}{{ "{:,.2f}".format(u.previous_opex) }}
+                    to {{ cur }}{{ "{:,.2f}".format(u.current_opex) }} (+{{ cur }}{{ "{:,.2f}".format(u.increase_amount) }}).
+                </div>
+            </div>
+            {% else %}
+            <p class="small text-muted mb-0">No unusual month-over-month expense spikes detected above threshold.</p>
+            {% endfor %}
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="saas-card">
+            <div class="saas-card-title">Category Breakdown Table</div>
+            <table class="table table-saas mb-0">
+                <thead>
+                    <tr>
+                        <th>Category</th>
+                        <th>Amount</th>
+                        <th>Share of OpEx</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in exp.get('by_category', []) %}
+                    <tr>
+                        <td class="fw-semibold">{{ c.category }}</td>
+                        <td>{{ cur }}{{ "{:,.2f}".format(c.amount) }}</td>
+                        <td>{{ c.share_pct }}%</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="3" class="text-center text-muted">No operating expense categories recorded.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const monthly = {{ analytics.monthly | tojson }};
+    const cats = {{ analytics.expenses.get('by_category', []) | tojson }};
+    createBarChart("expenseTrendChart", monthly.map(m => m.year_month), [
+        { label: "COGS", data: monthly.map(m => m.cogs), backgroundColor: "#2563EB", borderRadius: 4 },
+        { label: "Operating Expenses", data: monthly.map(m => m.operating_expense), backgroundColor: "#F59E0B", borderRadius: 4 }
+    ], true);
+
+    createDoughnutChart(
+        "expenseCatChart",
+        cats.map(c => c.category),
+        cats.map(c => c.amount),
+        ["#2563EB", "#F59E0B", "#14B8A6", "#8B5CF6", "#94A3B8"]
+    );
+});
+</script>
+{% endblock %}

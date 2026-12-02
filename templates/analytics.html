@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}Business Analytics{% endblock %}
+
+{% block content %}
+{% set k = analytics.kpis %}
+{% set cur = user.currency or '₹' %}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h4 class="fw-bold mb-0">Business Analytics</h4>
+        <p class="text-muted small mb-0">Detailed financial metrics, monthly trends, and root cause breakdown</p>
+    </div>
+</div>
+
+<!-- Summary Strip -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="saas-card">
+            <div class="text-muted small">Gross Profit</div>
+            <div class="fs-4 fw-bold text-primary">{{ cur }}{{ "{:,.2f}".format(k.get('gross_profit', 0)) }}</div>
+            <div class="small text-muted">Revenue − COGS</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="saas-card">
+            <div class="text-muted small">Net Profit</div>
+            <div class="fs-4 fw-bold {{ 'text-success' if k.get('net_profit', 0) >= 0 else 'text-danger' }}">
+                {{ cur }}{{ "{:,.2f}".format(k.get('net_profit', 0)) }}
+            </div>
+            <div class="small text-muted">Margin: {{ k.get('profit_margin', 0) }}%</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="saas-card">
+            <div class="text-muted small">Total Units Sold</div>
+            <div class="fs-4 fw-bold">{{ "{:,.0f}".format(k.get('total_units_sold', 0)) }}</div>
+            <div class="small text-muted">Across {{ analytics.products|length }} products</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="saas-card">
+            <div class="text-muted small">Avg. Transaction Value</div>
+            <div class="fs-4 fw-bold">{{ cur }}{{ "{:,.2f}".format(k.get('avg_transaction_value', 0)) }}</div>
+            <div class="small text-muted">Mean revenue per record</div>
+        </div>
+    </div>
+</div>
+
+<!-- Monthly Breakdown Table & Chart -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-5">
+        <div class="saas-card">
+            <div class="saas-card-title">Monthly Revenue, Expenses &amp; Net Profit</div>
+            <div class="chart-container-md"><canvas id="analyticsMonthlyChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="saas-card">
+            <div class="saas-card-title">Monthly Financial Breakdown</div>
+            <div class="table-responsive">
+                <table class="table table-saas mb-0">
+                    <thead>
+                        <tr>
+                            <th>Month</th>
+                            <th>Units</th>
+                            <th>Revenue</th>
+                            <th>COGS</th>
+                            <th>OpEx</th>
+                            <th>Net Profit</th>
+                            <th>Margin</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for m in analytics.monthly %}
+                        <tr>
+                            <td class="fw-semibold">{{ m.year_month }}</td>
+                            <td>{{ m.units_sold|int }}</td>
+                            <td>{{ cur }}{{ "{:,.0f}".format(m.revenue) }}</td>
+                            <td>{{ cur }}{{ "{:,.0f}".format(m.cogs) }}</td>
+                            <td>{{ cur }}{{ "{:,.0f}".format(m.operating_expense) }}</td>
+                            <td class="fw-bold {{ 'text-success' if m.net_profit >= 0 else 'text-danger' }}">
+                                {{ cur }}{{ "{:,.0f}".format(m.net_profit) }}
+                            </td>
+                            <td>{{ m.profit_margin }}%</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" class="text-center text-muted py-4">No dated monthly records available.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Root Cause Analysis (Calculated Findings vs Possible Explanations) -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-8">
+        <div class="saas-card">
+            <div class="saas-card-title">
+                <span><i class="bi bi-search text-primary me-2"></i>Root Cause Analysis</span>
+                <span class="badge bg-light text-dark border small">Calculated Findings vs. Possible Causes</span>
+            </div>
+            {% for rc in analytics.root_causes %}
+            <div class="border rounded-3 p-3 mb-2">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <strong>{{ rc.target }}</strong>
+                    <span class="badge badge-high">{{ rc.classification }}</span>
+                </div>
+                <div class="small mb-1">
+                    <span class="fw-semibold text-primary">Calculated Finding:</span> {{ rc.calculated_finding }}
+                </div>
+                <div class="small text-muted">
+                    <span class="fw-semibold text-dark">Possible Contributing Factors:</span>
+                    <ul class="mb-0 mt-1">
+                        {% for exp in rc.possible_explanations %}
+                        <li>{{ exp }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% else %}
+            <p class="small text-muted mb-0">No abnormal loss or low-margin root causes detected.</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="saas-card">
+            <div class="saas-card-title"><i class="bi bi-journal-check text-teal me-2"></i>Calculation Assumptions</div>
+            <ul class="small text-muted ps-3 mb-0">
+                {% for assump in analytics.assumptions %}
+                <li class="mb-2">{{ assump }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const monthly = {{ analytics.monthly | tojson }};
+    const labels = monthly.map(m => m.year_month);
+    createLineChart("analyticsMonthlyChart", labels, [
+        { label: "Revenue", data: monthly.map(m => m.revenue), borderColor: "#2563EB", tension: 0.3 },
+        { label: "Total Expenses", data: monthly.map(m => m.total_expenses), borderColor: "#F59E0B", tension: 0.3 },
+        { label: "Net Profit", data: monthly.map(m => m.net_profit), borderColor: "#10B981", tension: 0.3 }
+    ]);
+});
+</script>
+{% endblock %}

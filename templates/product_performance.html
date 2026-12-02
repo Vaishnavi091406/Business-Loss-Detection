@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Product Performance{% endblock %}
+
+{% block content %}
+{% set cur = user.currency or '₹' %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <h4 class="fw-bold mb-0">Product Performance</h4>
+        <p class="text-muted small mb-0">Search, filter, sort, and compare profitability across all products</p>
+    </div>
+    <div class="d-flex gap-2">
+        <input type="text" id="prodSearch" class="form-control form-control-sm" placeholder="Filter product..." value="{{ request.args.get('q', '') }}">
+        <select id="prodClassFilter" class="form-select form-select-sm" style="width: 160px;">
+            <option value="ALL">All Classifications</option>
+            <option value="Profitable">Profitable</option>
+            <option value="Low Margin">Low Margin</option>
+            <option value="Loss-Making">Loss-Making</option>
+            <option value="Declining">Declining</option>
+        </select>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-12">
+        <div class="saas-card">
+            <div class="saas-card-title">Product Revenue vs Net Profit Comparison</div>
+            <div class="chart-container-md"><canvas id="prodCompareChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<div class="saas-card">
+    <div class="table-responsive">
+        <table class="table table-saas mb-0" id="productsTable">
+            <thead>
+                <tr>
+                    <th class="sortable" data-col="0" style="cursor:pointer;">Product <i class="bi bi-arrow-down-up"></i></th>
+                    <th>Category</th>
+                    <th class="sortable" data-col="2" style="cursor:pointer;">Units Sold <i class="bi bi-arrow-down-up"></i></th>
+                    <th class="sortable" data-col="3" style="cursor:pointer;">Revenue <i class="bi bi-arrow-down-up"></i></th>
+                    <th class="sortable" data-col="4" style="cursor:pointer;">Total Cost <i class="bi bi-arrow-down-up"></i></th>
+                    <th class="sortable" data-col="5" style="cursor:pointer;">Net Profit <i class="bi bi-arrow-down-up"></i></th>
+                    <th class="sortable" data-col="6" style="cursor:pointer;">Margin <i class="bi bi-arrow-down-up"></i></th>
+                    <th>Classification</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in analytics.products %}
+                <tr data-name="{{ p.product_name|lower }}" data-class="{{ p.classification }}">
+                    <td class="fw-semibold">{{ p.product_name }}</td>
+                    <td>{{ p.category }}</td>
+                    <td data-val="{{ p.units_sold }}">{{ p.units_sold|int }}</td>
+                    <td data-val="{{ p.revenue }}">{{ cur }}{{ "{:,.2f}".format(p.revenue) }}</td>
+                    <td data-val="{{ p.total_cost }}">{{ cur }}{{ "{:,.2f}".format(p.total_cost) }}</td>
+                    <td data-val="{{ p.net_profit }}" class="fw-bold {{ 'text-success' if p.net_profit >= 0 else 'text-danger' }}">
+                        {{ cur }}{{ "{:,.2f}".format(p.net_profit) }}
+                    </td>
+                    <td data-val="{{ p.profit_margin }}">{{ p.profit_margin }}%</td>
+                    <td>
+                        {% set cls = p.classification %}
+                        <span class="badge {% if cls == 'Profitable' %}badge-profitable{% elif cls == 'Low Margin' %}badge-low-margin{% elif cls == 'Loss-Making' %}badge-loss-making{% else %}badge-declining{% endif %}">
+                            {{ cls }}
+                        </span>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" class="text-center text-muted py-4">No product records found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const products = {{ analytics.products | tojson }};
+    createBarChart("prodCompareChart", products.map(p => p.product_name), [
+        { label: "Revenue", data: products.map(p => p.revenue), backgroundColor: "#2563EB", borderRadius: 6 },
+        { label: "Total Cost", data: products.map(p => p.total_cost), backgroundColor: "#94A3B8", borderRadius: 6 },
+        { label: "Net Profit", data: products.map(p => p.net_profit), backgroundColor: products.map(p => p.net_profit >= 0 ? "#10B981" : "#EF4444"), borderRadius: 6 }
+    ]);
+
+    const searchInput = document.getElementById("prodSearch");
+    const classFilter = document.getElementById("prodClassFilter");
+    const rows = Array.from(document.querySelectorAll("#productsTable tbody tr[data-name]"));
+
+    function applyFilter() {
+        const q = searchInput.value.trim().toLowerCase();
+        const cls = classFilter.value;
+        rows.forEach(r => {
+            const matchQ = !q || r.dataset.name.includes(q);
+            const matchC = cls === "ALL" || r.dataset.class === cls;
+            r.style.display = (matchQ && matchC) ? "" : "none";
+        });
+    }
+
+    searchInput.addEventListener("input", applyFilter);
+    classFilter.addEventListener("change", applyFilter);
+    applyFilter();
+
+    // Column sorting
+    let sortDir = 1;
+    document.querySelectorAll("#productsTable th.sortable").forEach(th => {
+        th.addEventListener("click", () => {
+            const col = parseInt(th.dataset.col, 10);
+            sortDir *= -1;
+            const tbody = document.querySelector("#productsTable tbody");
+            rows.sort((a, b) => {
+                const cellA = a.children[col];
+                const cellB = b.children[col];
+                const vA = cellA.dataset.val !== undefined ? parseFloat(cellA.dataset.val) : cellA.textContent.trim();
+                const vB = cellB.dataset.val !== undefined ? parseFloat(cellB.dataset.val) : cellB.textContent.trim();
+                if (typeof vA === "number" && typeof vB === "number") return (vA - vB) * sortDir;
+                return String(vA).localeCompare(String(vB)) * sortDir;
+            });
+            rows.forEach(r => tbody.appendChild(r));
+        });
+    });
+});
+</script>
+{% endblock %}

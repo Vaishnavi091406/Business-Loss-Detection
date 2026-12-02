@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% block title %}Data Management{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <h4 class="fw-bold mb-0">Data Management</h4>
+        <p class="text-muted small mb-0">Upload CSV datasets, validate data quality, map columns flexibly, and manage dataset history</p>
+    </div>
+    <button class="btn btn-outline-primary btn-sm" id="loadSampleBtn">
+        <i class="bi bi-arrow-repeat me-1"></i>Load Fictional Sample Dataset
+    </button>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-5">
+        <div class="saas-card">
+            <div class="saas-card-title">Upload Business CSV</div>
+            <p class="small text-muted">Supports flexible column names for product, date, quantity, selling price, unit cost, discounts, and operating expenses.</p>
+            <div class="mb-3">
+                <input type="file" class="form-control" id="csvFileInput" accept=".csv">
+            </div>
+            <button class="btn btn-primary btn-sm w-100" id="previewCsvBtn">
+                <i class="bi bi-search me-1"></i>Validate &amp; Preview Dataset
+            </button>
+            <div id="uploadStatus" class="mt-3 small"></div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="saas-card" id="previewCard">
+            <div class="saas-card-title">Validation Summary &amp; Preview</div>
+            <div id="previewPlaceholder" class="text-muted small py-4 text-center">
+                Select a CSV file and click "Validate &amp; Preview Dataset" to inspect columns, missing values, duplicates, and invalid records.
+            </div>
+            <div id="previewContent" class="d-none">
+                <div class="row g-2 mb-3 text-center">
+                    <div class="col-3"><div class="p-2 bg-light rounded"><div class="small text-muted">Rows</div><strong id="pRows">0</strong></div></div>
+                    <div class="col-3"><div class="p-2 bg-light rounded"><div class="small text-muted">Valid</div><strong id="pValid" class="text-success">0</strong></div></div>
+                    <div class="col-3"><div class="p-2 bg-light rounded"><div class="small text-muted">Missing</div><strong id="pMissing" class="text-warning">0</strong></div></div>
+                    <div class="col-3"><div class="p-2 bg-light rounded"><div class="small text-muted">Invalid/Dup</div><strong id="pInvalid" class="text-danger">0</strong></div></div>
+                </div>
+                <div id="pLimitations" class="mb-2"></div>
+                <div id="pMapping" class="small mb-3"></div>
+                <div class="table-responsive mb-3" style="max-height: 200px;">
+                    <table class="table table-sm table-bordered small mb-0" id="previewTable"></table>
+                </div>
+                <button class="btn btn-success btn-sm" id="processDatasetBtn">
+                    <i class="bi bi-check2-circle me-1"></i>Process &amp; Analyze Dataset
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Dataset History -->
+<div class="saas-card">
+    <div class="saas-card-title">Dataset Upload History</div>
+    <div class="table-responsive">
+        <table class="table table-saas mb-0">
+            <thead>
+                <tr>
+                    <th>Filename</th>
+                    <th>Type</th>
+                    <th>Rows (Valid)</th>
+                    <th>Missing / Dup / Invalid</th>
+                    <th>Uploaded At</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in datasets %}
+                <tr>
+                    <td class="fw-semibold">{{ d.original_filename }}</td>
+                    <td>{% if d.is_sample %}<span class="badge bg-info-subtle text-info-emphasis">Fictional Sample</span>{% else %}<span class="badge bg-light text-dark border">Uploaded</span>{% endif %}</td>
+                    <td>{{ d.row_count }} ({{ d.valid_rows }})</td>
+                    <td>{{ d.missing_values_count }} / {{ d.duplicate_rows_count }} / {{ d.invalid_rows_count }}</td>
+                    <td class="small text-muted">{{ d.uploaded_at }}</td>
+                    <td>{% if d.is_active %}<span class="badge badge-profitable">Active</span>{% else %}<span class="badge bg-secondary-subtle text-secondary">Archived</span>{% endif %}</td>
+                    <td>
+                        {% if not d.is_active %}
+                        <button class="btn btn-sm btn-outline-primary activate-ds-btn" data-id="{{ d.id }}">Activate</button>
+                        {% else %}
+                        <span class="small text-muted">In Use</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let stagedToken = null;
+let stagedFilename = null;
+
+document.getElementById("previewCsvBtn").addEventListener("click", async () => {
+    const fileInput = document.getElementById("csvFileInput");
+    const status = document.getElementById("uploadStatus");
+    if (!fileInput.files.length) {
+        status.innerHTML = '<div class="alert alert-warning py-2">Please select a CSV file first.</div>';
+        return;
+    }
+    const fd = new FormData();
+    fd.append("file", fileInput.files[0]);
+    status.innerHTML = '<div class="text-muted">Inspecting CSV...</div>';
+
+    const res = await fetch("/api/upload/preview", { method: "POST", body: fd });
+    const data = await res.json();
+    if (!res.ok) {
+        status.innerHTML = `<div class="alert alert-danger py-2">${data.error}</div>`;
+        return;
+    }
+
+    stagedToken = data.temp_token;
+    stagedFilename = data.original_filename;
+    document.getElementById("previewPlaceholder").classList.add("d-none");
+    document.getElementById("previewContent").classList.remove("d-none");
+
+    document.getElementById("pRows").textContent = data.row_count;
+    document.getElementById("pValid").textContent = data.valid_rows;
+    document.getElementById("pMissing").textContent = data.missing_values_count;
+    document.getElementById("pInvalid").textContent = `${data.invalid_rows_count} / ${data.duplicate_rows_count}`;
+
+    const limDiv = document.getElementById("pLimitations");
+    limDiv.innerHTML = "";
+    if (data.errors.length) {
+        limDiv.innerHTML += `<div class="alert alert-danger py-2 small">${data.errors.join("<br>")}</div>`;
+    }
+    if (data.limitations.length) {
+        limDiv.innerHTML += `<div class="alert alert-warning py-2 small"><strong>Limitations:</strong> ${data.limitations.join(" ")}</div>`;
+    }
+
+    document.getElementById("pMapping").innerHTML = "<strong>Detected Column Mapping:</strong> " +
+        Object.entries(data.mapping).map(([k, v]) => `<span class="badge bg-light text-dark border me-1">${k} → ${v}</span>`).join("");
+
+    const tbl = document.getElementById("previewTable");
+    let html = "<thead><tr>" + data.preview_columns.map(c => `<th>${c}</th>`).join("") + "</tr></thead><tbody>";
+    data.preview_rows.forEach(r => {
+        html += "<tr>" + data.preview_columns.map(c => `<td>${r[c] ?? ""}</td>`).join("") + "</tr>";
+    });
+    html += "</tbody>";
+    tbl.innerHTML = html;
+
+    document.getElementById("processDatasetBtn").disabled = !data.is_valid;
+    status.innerHTML = "";
+});
+
+document.getElementById("processDatasetBtn").addEventListener("click", async () => {
+    const status = document.getElementById("uploadStatus");
+    const res = await fetch("/api/upload/process", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ temp_token: stagedToken, original_filename: stagedFilename })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+        status.innerHTML = `<div class="alert alert-danger py-2">${data.error}</div>`;
+        return;
+    }
+    window.location.reload();
+});
+
+document.getElementById("loadSampleBtn").addEventListener("click", async () => {
+    await fetch("/api/datasets/load-sample", { method: "POST" });
+    window.location.reload();
+});
+
+document.querySelectorAll(".activate-ds-btn").forEach(btn => {
+    btn.addEventListener("click", async () => {
+        await fetch(`/api/datasets/${btn.dataset.id}/activate`, { method: "POST" });
+        window.location.reload();
+    });
+});
+</script>
+{% endblock %}

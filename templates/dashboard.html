@@ -1,0 +1,343 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+{% set k = analytics.kpis %}
+{% set cur = user.currency or '₹' %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <h4 class="fw-bold mb-0">Welcome back, {{ user.full_name.split()[0] }}!</h4>
+        <p class="text-muted small mb-0">Here's your business performance and loss detection overview</p>
+    </div>
+    <form class="d-flex align-items-center gap-2 no-print" method="get" action="{{ url_for('pages.dashboard') }}">
+        <select name="start_month" class="form-select form-select-sm" style="width: 130px;">
+            <option value="">All Months</option>
+            {% for m in analytics.available_months %}
+            <option value="{{ m }}" {% if start_month == m %}selected{% endif %}>{{ m }}</option>
+            {% endfor %}
+        </select>
+        <span class="text-muted small">to</span>
+        <select name="end_month" class="form-select form-select-sm" style="width: 130px;">
+            <option value="">Latest</option>
+            {% for m in analytics.available_months %}
+            <option value="{{ m }}" {% if end_month == m %}selected{% endif %}>{{ m }}</option>
+            {% endfor %}
+        </select>
+        <button class="btn btn-sm btn-primary" type="submit">Apply</button>
+    </form>
+</div>
+
+<!-- 6 KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="kpi-card kpi-blue">
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <div class="kpi-icon-circle"><i class="bi bi-currency-rupee"></i></div>
+                <div class="kpi-label">Total Revenue</div>
+            </div>
+            <div class="kpi-value">{{ cur }}{{ "{:,.0f}".format(k.get('total_revenue', 0)) }}</div>
+            <div class="kpi-trend">
+                <i class="bi bi-arrow-{{ 'up' if k.get('revenue_growth_pct', 0) >= 0 else 'down' }}"></i>
+                {{ k.get('revenue_growth_pct', 0) }}% MoM
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="kpi-card kpi-teal">
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <div class="kpi-icon-circle"><i class="bi bi-wallet2"></i></div>
+                <div class="kpi-label">Total Expenses</div>
+            </div>
+            <div class="kpi-value">{{ cur }}{{ "{:,.0f}".format(k.get('total_expenses', 0)) }}</div>
+            <div class="kpi-trend">
+                <i class="bi bi-arrow-{{ 'up' if k.get('expense_growth_pct', 0) >= 0 else 'down' }}"></i>
+                {{ k.get('expense_growth_pct', 0) }}% MoM
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="kpi-card kpi-green">
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <div class="kpi-icon-circle"><i class="bi bi-graph-up-arrow"></i></div>
+                <div class="kpi-label">Net Profit</div>
+            </div>
+            <div class="kpi-value">{{ cur }}{{ "{:,.0f}".format(k.get('net_profit', 0)) }}</div>
+            <div class="kpi-trend">
+                <i class="bi bi-arrow-{{ 'up' if k.get('profit_growth_pct', 0) >= 0 else 'down' }}"></i>
+                {{ k.get('profit_growth_pct', 0) }}% MoM
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="kpi-card kpi-purple">
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <div class="kpi-icon-circle"><i class="bi bi-percent"></i></div>
+                <div class="kpi-label">Profit Margin</div>
+            </div>
+            <div class="kpi-value">{{ k.get('profit_margin', 0) }}%</div>
+            <div class="kpi-trend">{{ "{:,.0f}".format(k.get('total_units_sold', 0)) }} units sold</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="kpi-card kpi-red">
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <div class="kpi-icon-circle"><i class="bi bi-exclamation-triangle-fill"></i></div>
+                <div class="kpi-label">Total Losses</div>
+            </div>
+            <div class="kpi-value">{{ cur }}{{ "{:,.0f}".format(k.get('total_loss', 0)) }}</div>
+            <div class="kpi-trend">Negative profit sum</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="kpi-card kpi-orange">
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <div class="kpi-icon-circle"><i class="bi bi-bell-fill"></i></div>
+                <div class="kpi-label">Active Alerts</div>
+            </div>
+            <div class="kpi-value">{{ alerts|length }}</div>
+            <div class="kpi-trend">Rules triggered</div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts & Health Row -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-4">
+        <div class="saas-card">
+            <div class="saas-card-title">
+                <span><i class="bi bi-graph-up text-primary me-2"></i>Revenue vs Expenses</span>
+            </div>
+            <div class="chart-container-md"><canvas id="revExpChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="saas-card">
+            <div class="saas-card-title">
+                <span><i class="bi bi-bar-chart-steps text-success me-2"></i>Monthly Profit &amp; Loss</span>
+            </div>
+            <div class="chart-container-md"><canvas id="monthlyPnlChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-3 d-flex flex-column gap-3">
+        {% set top_alert = alerts[0] if alerts else None %}
+        <div class="alert-highlight-card">
+            <div class="d-flex align-items-center gap-2 text-danger fw-bold mb-1">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+                <span>{% if top_alert %}Loss Alert: {{ top_alert.severity }} Risk{% else %}No Critical Losses{% endif %}</span>
+            </div>
+            <p class="small text-dark mb-2">
+                {% if top_alert %}
+                {{ top_alert.explanation }}
+                {% else %}
+                All monitored rules are currently within healthy thresholds.
+                {% endif %}
+            </p>
+            <a href="{{ url_for('pages.loss_detection') }}" class="btn btn-danger btn-sm">
+                View Details <i class="bi bi-arrow-right ms-1"></i>
+            </a>
+        </div>
+
+        <div class="saas-card">
+            <div class="saas-card-title mb-1">
+                <span><i class="bi bi-activity text-success me-1"></i>Business Health</span>
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                <div style="width: 110px; height: 72px; position: relative;">
+                    <canvas id="healthGaugeChart"></canvas>
+                </div>
+                <div>
+                    <div class="fs-4 fw-bold text-{{ 'success' if k.get('health_score', 0) >= 70 else ('warning' if k.get('health_score', 0) >= 45 else 'danger') }}">
+                        {{ k.get('health_score', 0) }}%
+                    </div>
+                    <div class="small fw-semibold">{{ k.get('health_label', 'N/A') }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Distribution Charts & Recent Loss Alerts -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4 col-lg-3">
+        <div class="saas-card">
+            <div class="saas-card-title">Product Profitability</div>
+            <div class="chart-container-sm"><canvas id="prodClassChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-md-4 col-lg-3">
+        <div class="saas-card">
+            <div class="saas-card-title">Expense Distribution</div>
+            <div class="chart-container-sm"><canvas id="expDistChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-md-4 col-lg-3">
+        <div class="saas-card">
+            <div class="saas-card-title">Loss Distribution</div>
+            <div class="chart-container-sm"><canvas id="lossDistChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-3">
+        <div class="saas-card">
+            <div class="saas-card-title">
+                <span>Recent Loss Alerts</span>
+                <a href="{{ url_for('pages.loss_detection') }}" class="small text-decoration-none">View All →</a>
+            </div>
+            <div class="d-flex flex-column gap-2">
+                {% for a in alerts[:4] %}
+                <div class="d-flex justify-content-between align-items-center border-bottom pb-2">
+                    <div class="small text-truncate me-2" title="{{ a.problem }}">
+                        <span class="badge {% if a.severity == 'Critical' %}badge-critical{% elif a.severity == 'High' %}badge-high{% else %}badge-medium{% endif %} me-1">{{ a.severity[0] }}</span>
+                        {{ a.problem }}
+                    </div>
+                    <span class="small fw-bold text-danger text-nowrap">-{{ cur }}{{ "{:,.0f}".format(a.financial_impact) }}</span>
+                </div>
+                {% else %}
+                <p class="small text-muted mb-0">No active loss alerts.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bottom Row: Top Products, Loss-Making Products, Recommendations, CTA -->
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="saas-card">
+            <div class="saas-card-title">
+                <span><i class="bi bi-trophy-fill text-warning me-2"></i>Top Performing Products</span>
+                <a href="{{ url_for('pages.product_performance') }}" class="small text-decoration-none">All →</a>
+            </div>
+            {% for p in analytics.products[:4] %}
+            <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                <div>
+                    <div class="fw-semibold small">{{ p.product_name }}</div>
+                    <div class="text-muted" style="font-size: 0.75rem;">{{ p.category }} • {{ p.units_sold|int }} units</div>
+                </div>
+                <div class="text-end">
+                    <div class="fw-bold small text-success">{{ cur }}{{ "{:,.0f}".format(p.net_profit) }}</div>
+                    <div class="text-muted" style="font-size: 0.75rem;">{{ p.profit_margin }}% margin</div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="saas-card">
+            <div class="saas-card-title">
+                <span><i class="bi bi-lightbulb-fill text-warning me-2"></i>Key Recommendations</span>
+                <a href="{{ url_for('pages.decision_support') }}" class="small text-decoration-none">View All →</a>
+            </div>
+            {% for r in recommendations[:4] %}
+            <div class="d-flex align-items-start gap-2 py-2 border-bottom">
+                <i class="bi bi-check-circle-fill text-success mt-1"></i>
+                <div class="small">
+                    <div class="fw-semibold">{{ r.problem }}</div>
+                    <div class="text-muted" style="font-size: 0.76rem;">{{ r.suggested_action }}</div>
+                </div>
+            </div>
+            {% else %}
+            <p class="small text-muted">Upload a dataset to generate recommendations.</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="col-lg-4 d-flex flex-column gap-3">
+        <div class="saas-card">
+            <div class="saas-card-title">
+                <span><i class="bi bi-arrow-down-circle-fill text-danger me-2"></i>Loss-Making Products</span>
+            </div>
+            {% set loss_prods = analytics.products | selectattr('net_profit', 'lt', 0) | list %}
+            {% for p in loss_prods[:3] %}
+            <div class="d-flex justify-content-between align-items-center py-1">
+                <span class="small fw-semibold">{{ p.product_name }}</span>
+                <span class="small fw-bold text-danger">{{ cur }}{{ "{:,.0f}".format(p.net_profit) }} ({{ p.profit_margin }}%)</span>
+            </div>
+            {% else %}
+            <p class="small text-success mb-0">No products with negative net profit.</p>
+            {% endfor %}
+        </div>
+
+        <div class="cta-banner">
+            <div>
+                <h6 class="fw-bold mb-1">Turn Insights into Growth</h6>
+                <p class="small text-white-50 mb-0">Test pricing, cost, and volume changes safely.</p>
+            </div>
+            <a href="{{ url_for('pages.what_if_simulator') }}" class="btn btn-primary btn-sm text-nowrap">
+                Run What-If Simulator →
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const monthly = {{ analytics.monthly | tojson }};
+    const classCounts = {{ analytics.product_classification_counts | tojson }};
+    const expCats = {{ analytics.expenses.get('by_category', []) | tojson }};
+    const alerts = {{ alerts | tojson }};
+    const healthScore = {{ analytics.kpis.get('health_score', 0) }};
+
+    const labels = monthly.map(m => m.year_month);
+    createLineChart("revExpChart", labels, [
+        { label: "Revenue", data: monthly.map(m => m.revenue), borderColor: "#2563EB", backgroundColor: "rgba(37,99,235,0.1)", tension: 0.3, fill: true },
+        { label: "Expenses", data: monthly.map(m => m.total_expenses), borderColor: "#F59E0B", backgroundColor: "rgba(245,158,11,0.08)", tension: 0.3, fill: true }
+    ]);
+
+    createBarChart("monthlyPnlChart", labels, [
+        { label: "Net Profit", data: monthly.map(m => Math.max(0, m.net_profit)), backgroundColor: "#10B981", borderRadius: 6 },
+        { label: "Loss Amount", data: monthly.map(m => -Math.abs(m.loss_amount)), backgroundColor: "#EF4444", borderRadius: 6 }
+    ]);
+
+    createDoughnutChart(
+        "prodClassChart",
+        ["Profitable", "Low Margin", "Loss-Making", "Declining"],
+        [classCounts["Profitable"] || 0, classCounts["Low Margin"] || 0, classCounts["Loss-Making"] || 0, classCounts["Declining"] || 0],
+        ["#10B981", "#F59E0B", "#EF4444", "#FB923C"]
+    );
+
+    createDoughnutChart(
+        "expDistChart",
+        expCats.map(c => c.category),
+        expCats.map(c => c.amount),
+        ["#2563EB", "#F59E0B", "#14B8A6", "#8B5CF6", "#94A3B8"]
+    );
+
+    // Loss Distribution by Alert Severity Impact
+    const sevMap = { Critical: 0, High: 0, Medium: 0, Low: 0 };
+    alerts.forEach(a => { sevMap[a.severity] = (sevMap[a.severity] || 0) + (a.financial_impact || 0); });
+    createDoughnutChart(
+        "lossDistChart",
+        Object.keys(sevMap),
+        Object.values(sevMap),
+        ["#DC2626", "#EA580C", "#F59E0B", "#3B82F6"]
+    );
+
+    // Semicircle Health Gauge
+    const gCtx = document.getElementById("healthGaugeChart");
+    if (gCtx) {
+        new Chart(gCtx, {
+            type: "doughnut",
+            data: {
+                datasets: [{
+                    data: [healthScore, Math.max(0, 100 - healthScore)],
+                    backgroundColor: [healthScore >= 70 ? "#10B981" : (healthScore >= 45 ? "#F59E0B" : "#EF4444"), "#E2E8F0"],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                rotation: -90,
+                circumference: 180,
+                cutout: "72%",
+                plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                responsive: true,
+                maintainAspectRatio: false
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

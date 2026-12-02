@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Loss Detection{% endblock %}
+
+{% block content %}
+{% set cur = user.currency or '₹' %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <h4 class="fw-bold mb-0">Loss Detection Engine</h4>
+        <p class="text-muted small mb-0">Automated rule-based detection across profitability, margins, revenue, expenses, and discounts</p>
+    </div>
+    <div class="d-flex gap-2">
+        <button class="btn btn-sm btn-outline-secondary filter-sev active" data-sev="ALL">All ({{ alerts|length }})</button>
+        <button class="btn btn-sm btn-outline-danger filter-sev" data-sev="Critical">Critical</button>
+        <button class="btn btn-sm btn-outline-warning filter-sev" data-sev="High">High</button>
+        <button class="btn btn-sm btn-outline-primary filter-sev" data-sev="Medium">Medium</button>
+    </div>
+</div>
+
+<div class="row g-3" id="alertsContainer">
+    {% for a in alerts %}
+    <div class="col-lg-6 alert-card-item" data-severity="{{ a.severity }}">
+        <div class="saas-card">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                    <span class="badge {% if a.severity == 'Critical' %}badge-critical{% elif a.severity == 'High' %}badge-high{% elif a.severity == 'Medium' %}badge-medium{% else %}badge-low{% endif %} me-2">
+                        {{ a.severity }}
+                    </span>
+                    <span class="badge bg-light text-dark border">{{ a.rule_code }}</span>
+                </div>
+                <div class="text-end">
+                    <div class="small text-muted">Financial Impact</div>
+                    <div class="fw-bold text-danger">{{ cur }}{{ "{:,.2f}".format(a.financial_impact) }}</div>
+                </div>
+            </div>
+            <h6 class="fw-bold mb-1">{{ a.problem }}</h6>
+            <div class="small text-muted mb-2"><strong>Affected:</strong> {{ a.affected_target }}</div>
+            <div class="bg-light rounded p-2 small mb-2">
+                <strong>Supporting Figures:</strong> {{ a.supporting_figures }}
+            </div>
+            <p class="small mb-2">{{ a.explanation }}</p>
+            {% if a.root_causes %}
+            <div class="small mb-2">
+                <strong>Possible Causes:</strong>
+                <ul class="mb-0 text-muted">
+                    {% for c in a.root_causes %}
+                    <li>{{ c }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+            <div class="small text-primary fw-semibold">
+                <i class="bi bi-arrow-right-circle me-1"></i>Recommended Action: {{ a.recommended_action }}
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="col-12">
+        <div class="saas-card text-center py-5">
+            <i class="bi bi-shield-check fs-1 text-success"></i>
+            <h5 class="mt-2">No Loss Alerts Detected</h5>
+            <p class="text-muted small mb-0">All evaluated rules are within configured thresholds.</p>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll(".filter-sev").forEach(btn => {
+    btn.addEventListener("click", function () {
+        document.querySelectorAll(".filter-sev").forEach(b => b.classList.remove("active"));
+        this.classList.add("active");
+        const sev = this.dataset.sev;
+        document.querySelectorAll(".alert-card-item").forEach(card => {
+            card.style.display = (sev === "ALL" || card.dataset.severity === sev) ? "" : "none";
+        });
+    });
+});
+</script>
+{% endblock %}

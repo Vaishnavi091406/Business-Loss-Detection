@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <h4 class="fw-bold mb-0">Settings</h4>
+    <p class="text-muted small mb-0">Configure business profile, loss detection thresholds, and account security</p>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="saas-card">
+            <div class="saas-card-title">Business Profile</div>
+            <form method="post" action="{{ url_for('pages.settings') }}">
+                <input type="hidden" name="action" value="profile">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Full Name</label>
+                    <input type="text" name="full_name" class="form-control form-control-sm" value="{{ user.full_name }}" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Business Name</label>
+                    <input type="text" name="business_name" class="form-control form-control-sm" value="{{ user.business_name }}" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Currency Symbol</label>
+                    <select name="currency" class="form-select form-select-sm">
+                        <option value="₹" {% if user.currency == '₹' %}selected{% endif %}>₹ (INR)</option>
+                        <option value="$" {% if user.currency == '$' %}selected{% endif %}>$ (USD)</option>
+                        <option value="€" {% if user.currency == '€' %}selected{% endif %}>€ (EUR)</option>
+                        <option value="£" {% if user.currency == '£' %}selected{% endif %}>£ (GBP)</option>
+                    </select>
+                </div>
+                <button class="btn btn-primary btn-sm" type="submit">Save Profile</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="saas-card">
+            <div class="saas-card-title">Loss Detection Thresholds</div>
+            <form method="post" action="{{ url_for('pages.settings') }}">
+                <input type="hidden" name="action" value="thresholds">
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Low Profit Margin Threshold (%)</label>
+                    <input type="number" step="0.5" min="0" max="90" name="low_margin_threshold" class="form-control form-control-sm" value="{{ user.low_margin_threshold }}">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Excessive Discount Threshold (%)</label>
+                    <input type="number" step="0.5" min="0" max="90" name="excess_discount_threshold" class="form-control form-control-sm" value="{{ user.excess_discount_threshold }}">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Expense Spike Threshold (% MoM)</label>
+                    <input type="number" step="0.5" min="0" max="200" name="expense_spike_threshold" class="form-control form-control-sm" value="{{ user.expense_spike_threshold }}">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Revenue Drop Threshold (%)</label>
+                    <input type="number" step="0.5" min="0" max="100" name="revenue_drop_threshold" class="form-control form-control-sm" value="{{ user.revenue_drop_threshold }}">
+                </div>
+                <button class="btn btn-primary btn-sm" type="submit">Update Thresholds</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="saas-card">
+            <div class="saas-card-title">Security &amp; Password</div>
+            <form method="post" action="{{ url_for('pages.settings') }}">
+                <input type="hidden" name="action" value="password">
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Current Password</label>
+                    <input type="password" name="current_password" class="form-control form-control-sm" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">New Password (min 6 chars)</label>
+                    <input type="password" name="new_password" class="form-control form-control-sm" minlength="6" required>
+                </div>
+                <button class="btn btn-outline-danger btn-sm" type="submit">Change Password</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

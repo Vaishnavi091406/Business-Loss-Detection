@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2 no-print">
+    <div>
+        <h4 class="fw-bold mb-0">Analytical Reports</h4>
+        <p class="text-muted small mb-0">Generate, filter, print, and export business intelligence reports (CSV &amp; PDF)</p>
+    </div>
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary btn-sm" onclick="window.print()">
+            <i class="bi bi-printer me-1"></i>Print View
+        </button>
+        <a class="btn btn-outline-success btn-sm"
+           href="{{ url_for('api.export_report', fmt='csv', type=report.report_type, start_month=start_month, end_month=end_month) }}">
+            <i class="bi bi-filetype-csv me-1"></i>Export CSV
+        </a>
+        <a class="btn btn-primary btn-sm"
+           href="{{ url_for('api.export_report', fmt='pdf', type=report.report_type, start_month=start_month, end_month=end_month) }}">
+            <i class="bi bi-file-earmark-pdf me-1"></i>Export PDF
+        </a>
+    </div>
+</div>
+
+<!-- Report Selector & Date Filter -->
+<div class="saas-card mb-4 no-print">
+    <form class="row g-2 align-items-end" method="get" action="{{ url_for('pages.reports') }}">
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold">Report Type</label>
+            <select name="type" class="form-select form-select-sm">
+                {% for key, label in report_types.items() %}
+                <option value="{{ key }}" {% if report.report_type == key %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold">Start Month</label>
+            <select name="start_month" class="form-select form-select-sm">
+                <option value="">All Months</option>
+                {% for m in analytics.available_months %}
+                <option value="{{ m }}" {% if start_month == m %}selected{% endif %}>{{ m }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold">End Month</label>
+            <select name="end_month" class="form-select form-select-sm">
+                <option value="">Latest</option>
+                {% for m in analytics.available_months %}
+                <option value="{{ m }}" {% if end_month == m %}selected{% endif %}>{{ m }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-primary btn-sm w-100">Generate</button>
+        </div>
+    </form>
+</div>
+
+<!-- Printable Report Card -->
+<div class="saas-card">
+    <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-3">
+        <div>
+            <h5 class="fw-bold mb-1">{{ report.title }}</h5>
+            <div class="small text-muted">{{ user.business_name }} • Period: {{ report.date_filter }}</div>
+        </div>
+        <div class="small text-muted">Generated: {{ report.generated_at }}</div>
+    </div>
+
+    <!-- Summary Statistics -->
+    <div class="row g-2 mb-4">
+        {% for s in report.summary %}
+        <div class="col-6 col-md-2">
+            <div class="p-2 bg-light rounded border">
+                <div class="text-muted" style="font-size: 0.72rem;">{{ s.label }}</div>
+                <div class="fw-bold small">{{ s.value }}</div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-saas mb-0">
+            <thead>
+                <tr>
+                    {% for col in report.columns %}
+                    <th>{{ col }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in report.rows %}
+                <tr>
+                    {% for cell in row %}
+                    <td>{{ cell }}</td>
+                    {% endfor %}
+                </tr>
+                {% else %}
+                <tr><td colspan="{{ report.columns|length }}" class="text-center text-muted py-4">No records for selected report &amp; period.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

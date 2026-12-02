@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}What-If Simulator{% endblock %}
+
+{% block content %}
+{% set cur = user.currency or '₹' %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <h4 class="fw-bold mb-0">What-If Decision Simulator</h4>
+        <p class="text-muted small mb-0">Model hypothetical pricing, cost, volume, and expense changes without modifying your database</p>
+    </div>
+    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning px-3 py-2">
+        <i class="bi bi-flask me-1"></i>Hypothetical Simulation Only (Read-Only)
+    </span>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-4">
+        <div class="saas-card">
+            <div class="saas-card-title">Simulation Controls</div>
+
+            <div class="mb-3">
+                <label class="form-label small fw-semibold">Scope (All Products or Specific Product)</label>
+                <select id="simProduct" class="form-select form-select-sm">
+                    <option value="ALL">All Products (Entire Business)</option>
+                    {% for p in analytics.products %}
+                    <option value="{{ p.product_name }}">{{ p.product_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="mb-3">
+                <div class="d-flex justify-content-between small fw-semibold">
+                    <span>Selling Price Change</span>
+                    <span id="lblPrice" class="text-primary">0%</span>
+                </div>
+                <input type="range" class="form-range" id="simPrice" min="-30" max="30" step="1" value="0">
+            </div>
+
+            <div class="mb-3">
+                <div class="d-flex justify-content-between small fw-semibold">
+                    <span>Product Cost (COGS) Reduction</span>
+                    <span id="lblCost" class="text-success">0%</span>
+                </div>
+                <input type="range" class="form-range" id="simCost" min="0" max="40" step="1" value="0">
+            </div>
+
+            <div class="mb-3">
+                <div class="d-flex justify-content-between small fw-semibold">
+                    <span>Sales Volume Change</span>
+                    <span id="lblVol" class="text-primary">0%</span>
+                </div>
+                <input type="range" class="form-range" id="simVol" min="-40" max="50" step="1" value="0">
+            </div>
+
+            <div class="mb-3">
+                <div class="d-flex justify-content-between small fw-semibold">
+                    <span>Operating Expense Reduction</span>
+                    <span id="lblOpex" class="text-success">0%</span>
+                </div>
+                <input type="range" class="form-range" id="simOpex" min="0" max="40" step="1" value="0">
+            </div>
+
+            <div class="d-flex gap-2">
+                <button class="btn btn-primary btn-sm flex-grow-1" id="runSimBtn">Run Simulation</button>
+                <button class="btn btn-outline-secondary btn-sm" id="resetSimBtn">Reset</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8 d-flex flex-column gap-3">
+        <div class="row g-3" id="simComparisonCards">
+            <div class="col-6 col-md-3">
+                <div class="saas-card">
+                    <div class="small text-muted">Simulated Revenue</div>
+                    <div class="fs-5 fw-bold text-primary" id="simRevVal">—</div>
+                    <div class="small" id="simRevDelta">—</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="saas-card">
+                    <div class="small text-muted">Simulated Expenses</div>
+                    <div class="fs-5 fw-bold" id="simExpVal">—</div>
+                    <div class="small" id="simExpDelta">—</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="saas-card">
+                    <div class="small text-muted">Simulated Net Profit</div>
+                    <div class="fs-5 fw-bold text-success" id="simProfVal">—</div>
+                    <div class="small" id="simProfDelta">—</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="saas-card">
+                    <div class="small text-muted">Simulated Margin</div>
+                    <div class="fs-5 fw-bold text-purple" id="simMargVal">—</div>
+                    <div class="small" id="simMargDelta">—</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="saas-card">
+            <div class="saas-card-title">Current vs Hypothetical Simulated Monthly Profit</div>
+            <div class="chart-container-md"><canvas id="simChart"></canvas></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const CURRENCY = {{ (user.currency or '₹') | tojson }};
+let simChartInstance = null;
+
+async function executeSimulation() {
+    const payload = {
+        product_filter: document.getElementById("simProduct").value,
+        price_change_pct: parseFloat(document.getElementById("simPrice").value),
+        cost_reduction_pct: parseFloat(document.getElementById("simCost").value),
+        volume_change_pct: parseFloat(document.getElementById("simVol").value),
+        opex_reduction_pct: parseFloat(document.getElementById("simOpex").value),
+    };
+
+    document.getElementById("lblPrice").textContent = (payload.price_change_pct >= 0 ? "+" : "") + payload.price_change_pct + "%";
+    document.getElementById("lblCost").textContent = "-" + payload.cost_reduction_pct + "%";
+    document.getElementById("lblVol").textContent = (payload.volume_change_pct >= 0 ? "+" : "") + payload.volume_change_pct + "%";
+    document.getElementById("lblOpex").textContent = "-" + payload.opex_reduction_pct + "%";
+
+    const res = await fetch("/api/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!data.has_data) return;
+
+    const s = data.simulated;
+    const d = data.delta;
+    document.getElementById("simRevVal").textContent = formatCurrency(s.revenue, CURRENCY);
+    document.getElementById("simExpVal").textContent = formatCurrency(s.expenses, CURRENCY);
+    document.getElementById("simProfVal").textContent = formatCurrency(s.net_profit, CURRENCY);
+    document.getElementById("simMargVal").textContent = s.profit_margin + "%";
+
+    const fmtDelta = (v, suffix = "") => (v >= 0 ? "+" : "") + (suffix ? v + suffix : formatCurrency(v, CURRENCY));
+    document.getElementById("simRevDelta").textContent = "vs current: " + fmtDelta(d.revenue);
+    document.getElementById("simExpDelta").textContent = "vs current: " + fmtDelta(d.expenses);
+    document.getElementById("simProfDelta").textContent = "vs current: " + fmtDelta(d.net_profit);
+    document.getElementById("simProfDelta").className = "small fw-semibold " + (d.net_profit >= 0 ? "text-success" : "text-danger");
+    document.getElementById("simMargDelta").textContent = "vs current: " + fmtDelta(d.profit_margin, "%");
+
+    const labels = data.monthly_comparison.map(m => m.year_month);
+    const currProf = data.monthly_comparison.map(m => m.current_profit);
+    const simProf = data.monthly_comparison.map(m => m.simulated_profit);
+
+    if (simChartInstance) simChartInstance.destroy();
+    simChartInstance = createBarChart("simChart", labels, [
+        { label: "Current Net Profit", data: currProf, backgroundColor: "#94A3B8", borderRadius: 6 },
+        { label: "Hypothetical Net Profit", data: simProf, backgroundColor: "#2563EB", borderRadius: 6 }
+    ]);
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    ["simProduct", "simPrice", "simCost", "simVol", "simOpex"].forEach(id => {
+        document.getElementById(id).addEventListener("input", executeSimulation);
+    });
+    document.getElementById("runSimBtn").addEventListener("click", executeSimulation);
+    document.getElementById("resetSimBtn").addEventListener("click", () => {
+        document.getElementById("simProduct").value = "ALL";
+        document.getElementById("simPrice").value = 0;
+        document.getElementById("simCost").value = 0;
+        document.getElementById("simVol").value = 0;
+        document.getElementById("simOpex").value = 0;
+        executeSimulation();
+    });
+    executeSimulation();
+});
+</script>
+{% endblock %}
